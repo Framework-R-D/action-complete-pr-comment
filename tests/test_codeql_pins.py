@@ -18,11 +18,13 @@ def codeql_references(workflow: dict[str, Any]) -> list[tuple[str, str]]:
             if not isinstance(step, dict):
                 continue
             uses = step.get("uses")
-            if not isinstance(uses, str) or not uses.startswith("github/codeql-action/"):
+            if not isinstance(uses, str) or not uses.casefold().startswith(
+                "github/codeql-action/"
+            ):
                 continue
             name, separator, ref = uses.rpartition("@")
             if separator:
-                references.append((name.removeprefix("github/codeql-action/"), ref))
+                references.append((name.split("/", 2)[2], ref))
     return references
 
 
@@ -51,9 +53,17 @@ class CodeQLPinTests(unittest.TestCase):
       - {uses: &upload "github/codeql-action/upload-sarif@v4"}
       - {uses: *upload}
       - {"\u0075ses": "github/codeql\u002daction/upload-sarif@v4"}
+      - {uses: "GitHub/codeql-action/upload-sarif@v4"}
 """
         )
         self.assertEqual(
             codeql_references(workflow),
-            [("upload-sarif", "v4")] * 3,
+            [("upload-sarif", "v4")] * 4,
         )
+
+    def test_repository_matching_preserves_action_path_and_ref(self) -> None:
+        """Normalize the repository identity without modifying path or ref casing."""
+        workflow = {
+            "jobs": {"scan": {"steps": [{"uses": "GitHub/CodeQL-Action/Upload-SARIF@AbC"}]}}
+        }
+        self.assertEqual(codeql_references(workflow), [("Upload-SARIF", "AbC")])
